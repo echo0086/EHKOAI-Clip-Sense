@@ -14,7 +14,8 @@ export function schedule(s,reason,post){
  }
  if(s.queue)return
  const adaptive=s.adaptive
- const [min,max]=adaptive?(windows[s.state.kind]||windows.reaction):[10,10]
+ const delay=s.delay===30?30:10
+ const [min,max]=adaptive?(windows[s.state.kind]||windows.reaction):[delay,delay]
  const start=Date.now(),deadline=start+max*1000
  const q=s.queue={until:start+min*1000}
  const check=()=>{

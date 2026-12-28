@@ -109,14 +109,14 @@ function render(v={}){
  fields('stats',['Score','Threshold','Peak','Triggers','Clips'],[v.score,v.threshold,v.peakScore,v.candidates,v.count])
  const remaining=Math.ceil((v.until-Date.now())/1000)
  fields('metrics',['Chat / 5 sec','Audio level','Voice','Visual cue','Clip timing'],
- [v.active?v.chat?(v.lines||0)+' messages':'Hidden':null,v.db!=null?v.db+' dB':null,v.voice,v.visual,v.active?v.adaptive?(v.duration||30)+'s adaptive':'10s delay':null],
+ [v.active?v.chat?(v.lines||0)+' messages':'Hidden':null,v.db!=null?v.db+' dB':null,v.voice,v.visual,v.active?v.adaptive?(v.duration||30)+'s adaptive':(v.delay||10)+'s delay':null],
  v.active?['Typical '+(v.expected||0).toFixed(1),'Baseline '+(v.baselineDb||0).toFixed(1)+' dB',v.speechStatus||'Listening',fmt(v.kind),v.pending?'Reviewing':remaining>0?'Clip in '+remaining+'s':v.cooldown?'Cooldown '+v.cooldown+'s':v.native?'Public Twitch':(v.seconds||0)+'s buffered']:[])
  keys.forEach((key,i)=>{
   const n=Math.round((v.features?.[key]||0)*100)
   $('signal-'+key).style.width=n+'%';$('pct'+i).textContent=v.active?n+'%':'—'
  })
  $('engine').textContent=v.engine||'Local AI'
- $('learn').textContent=!v.active?'Waiting for a stream':v.learned<60?'Learning '+v.learned+'/60':'Personalized threshold · '+(v.baselineSamples||0)+' samples'
+ $('learn').textContent=v.mode==='Strict'?'Strict · Fixed threshold 55':!v.active?'Waiting for a stream':v.learned<60?'Learning '+v.learned+'/60':'Personalized threshold · '+(v.baselineSamples||0)+' samples'
  if(!v.active||v.paused)points=[]
  else points=points.filter(p=>Date.now()-p.t<90000).concat({t:Date.now(),score:v.score||0,threshold:v.threshold||0})
  draw()
@@ -134,7 +134,7 @@ function syncControls(){
  for(const k of ['mode','timing','dest'])$(k).disabled=changing
  if(watching){
   $('mode').value=watching.mode
-  $('timing').selectedIndex=watching.adaptive?0:1
+  $('timing').selectedIndex=watching.adaptive?0:watching.delay===30?2:1
   $('dest').selectedIndex=pub?1:0
  }
 }
@@ -163,7 +163,7 @@ window.addEventListener('snapshot',({detail:{state:v,s,chat}})=>{
  $('status').textContent=label+' · '+s.channel
  $('elapsed').textContent=new Date(Date.now()-s.started).toISOString().slice(11,19)
  $('clip').disabled=!!(changing||v.paused||v.pending||v.cooldown||!v.seconds)
- render(v.paused?{active:true,paused:true,count:v.count,engine:v.engine}:v)
+ render(v.paused?{active:true,paused:true,count:v.count,engine:v.engine,mode:v.mode,threshold:v.threshold,adaptive:v.adaptive,delay:v.delay}:v)
  const breakdown=Object.entries(v.skips||{})
  const skipped=breakdown.reduce((n,[,count])=>n+count,0)
  summary.textContent=skipped||v.rescued?skipped+' skipped · '+(v.rescued||0)+' recovered':''
@@ -208,8 +208,10 @@ async function check(){
  $('account').textContent=account.login?'Twitch · '+account.login:'Connect Twitch'
  $('signin').textContent=account.saved?'Disconnect':'Get activation code'
  $('help').hidden=$('client').hidden=!!account.saved
- $('result').textContent=account.error||(account.saved?'Connected as '+account.login:'')
+ $('result').textContent=account.error||(account.saved?'Connected as '+account.login+(account.renewable?' · Automatic renewal on':' · Reconnect with a public Twitch client to enable renewal.'):'')
+ $('result').style.color=account.renewable&&!account.error?'var(--mint)':'var(--coral)'
 }
+window.addEventListener('twitch-status',()=>{if(!controller)check().catch(()=>{})})
 $('account').onclick=async()=>{await check();$('setup').showModal()}
 $('close').onclick=()=>$('setup').close()
 $('setup').onclose=()=>{controller?.abort();$('code').textContent=''}
@@ -230,6 +232,7 @@ async function confirmPublic(channel){
  if(!account.login){$('setup').showModal();return false}
  return confirm('Publish clips automatically on '+channel+' as '+account.login+'? Stop any extension watcher for this channel first.')
 }
+const selectedDelay=()=>$('timing').selectedIndex===2?30:10
 function persistSettings(){
  localStorage.mode=$('mode').value;localStorage.timing=$('timing').selectedIndex
 }
@@ -244,7 +247,7 @@ async function changeSetting(e){
   if(pub&&!current.native&&!await confirmPublic(current.channel))return
   if(watching!==current)return
   if(pub!==current.native)note('Switching to '+label+' after any clip in progress.')
-  await configure(mode,adaptive,pub,account.login)
+  await configure(mode,adaptive,pub,account.login,selectedDelay())
   persistSettings()
   note('Now using '+label+' for new clips.')
  }catch(err){note(err.message)}
@@ -259,7 +262,7 @@ $('start').onclick=async()=>{
   if(pub&&!await confirmPublic(channel))return
   persistSettings()
   $('channel').value=channel
-  await start(channel,$('mode').value,pub,!$('timing').selectedIndex,account.login)
+  await start(channel,$('mode').value,pub,!$('timing').selectedIndex,account.login,selectedDelay())
  }catch(e){$('status').textContent=e.message;note(e.message)}
  finally{$('start').disabled=false}
 }

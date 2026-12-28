@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using JsonMap=System.Collections.Generic.Dictionary<string,object>;
 
 static class Updates {
- public const string Current="0.5.6";
+ public const string Current="0.5.7";
  const string Repo="echo0086/EHKOAI-Clip-Sense", Asset="EHKOAI-Clip-Sense-win-x64.zip";
  static bool busy;
  static string Cli(){

@@ -24,10 +24,10 @@ async function publicDetails(channel,login){
  const stream=await live(auth,channel)
  return {login:auth.login,game:stream.game_name,startedAt:stream.started_at,streamId:stream.id,broadcaster:stream.user_id}
 }
-export async function configure(mode,adaptive,native,login){
+export async function configure(mode,adaptive,native,login,delay=10){
  const s=source
  if(!s)throw Error('Watching stopped.')
- const fields={mode,adaptive,native}
+ const fields={mode,adaptive,native,delay}
  if(native!==s.native){
   Object.assign(fields,native?await publicDetails(s.channel,login):{login:null,streamId:null,broadcaster:null})
  }
@@ -42,10 +42,10 @@ export async function configure(mode,adaptive,native,login){
  if(source!==s)throw Error('Watching stopped.')
  Object.assign(s,fields)
 }
-export async function start(channel,mode,native,adaptive,login){
+export async function start(channel,mode,native,adaptive,login,delay=10){
  if(!/^[a-z0-9_]{1,25}$/.test(channel))throw Error('Enter a Twitch channel name.')
  if(source)throw Error('Stop watching first.')
- const s=source={channel,mode,native,adaptive,key:crypto.randomUUID(),started:Date.now()}
+ const s=source={channel,mode,native,adaptive,delay,key:crypto.randomUUID(),started:Date.now()}
  try{
   if(native)Object.assign(s,await publicDetails(channel,login))
   s.profile=await load(channel)

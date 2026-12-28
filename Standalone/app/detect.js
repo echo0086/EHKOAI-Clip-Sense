@@ -3,10 +3,11 @@ const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x))
 const num=x=>Number.isFinite(x)?x:0
 const sum=(rows,key)=>rows.reduce((a,x)=>a+num(x[key]),0)
 const peak=(rows,key)=>Math.max(0,...rows.map(x=>num(x[key])))
-const limits={Sensitive:55,Balanced:75,Strict:87}
+const limits={Sensitive:55,Balanced:75}
 // Learn from delayed scores. Each channel retains ten minutes of usable history.
-const policies={Sensitive:[.89,4,24,60],Balanced:[.94,7,36,74],Strict:[.98,11,49,88]}
+const policies={Sensitive:[.89,4,24,60],Balanced:[.94,7,36,74]}
 export function thresholdFor(mode,scores=[]){
+ if(mode==='Strict')return 55
  const base=limits[mode]??75
  if(scores.length<30)return base
  const [q,margin,min,max]=policies[mode]||policies.Balanced

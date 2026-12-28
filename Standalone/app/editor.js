@@ -68,17 +68,22 @@ export class Editor{
  audio(chunk){
   this.recognizer.push(chunk)
   this.audioHistory.push(chunk.slice());this.historySize+=chunk.length
-  while(this.historySize-this.audioHistory[0].length>=320000)this.historySize-=this.audioHistory.shift().length
+  const delayed=this.s?.delay===30||(this.s?.queue&&this.s.candidate?.delay===30)
+  const historySeconds=delayed?45:20
+  while(this.historySize-this.audioHistory[0].length>=historySeconds*16000)this.historySize-=this.audioHistory.shift().length
  }
- async dialogue(duration,fallback){
-  // Re-listen to one continuous passage, including the ending still queued for live recognition.
-  const count=Math.min(this.historySize,320000,Math.floor(duration*16000))
+ async dialogue(duration,fallback,skipMs=0){
+  // Keep the 20-second replay centered on the trigger even with a longer save delay.
+  let skip=Math.round(skipMs*16)
+  const count=Math.min(this.historySize-skip,320000,Math.floor(duration*16000))
   if(count<48000)return fallback
   const audio=new Float32Array(count)
   let pos=count
   for(let i=this.audioHistory.length-1;i>=0&&pos>0;i--){
-   const chunk=this.audioHistory[i],take=Math.min(pos,chunk.length)
-   pos-=take;audio.set(chunk.subarray(chunk.length-take),pos)
+   const chunk=this.audioHistory[i]
+   if(skip>=chunk.length){skip-=chunk.length;continue}
+   const end=chunk.length-skip,take=Math.min(pos,end)
+   pos-=take;audio.set(chunk.subarray(end-take,end),pos);skip=0
   }
   const pcm=condition(audio)
   if(!pcm)return fallback
@@ -132,7 +137,7 @@ export class Editor{
     if(!labels.includes(info?.label)){this.ready=false;this.status();return}
     this.label=info.label
     this.s.state.visual=info.label
-    this.images.push({time,label:info.label});this.images=this.images.slice(-12)
+    this.images.push({time,label:info.label});this.images=this.images.slice(-60)
    })
   }
   const speech=this.phrase,visual=this.label
@@ -148,17 +153,18 @@ export class Editor{
   const s=this.s
   const anchor=candidate.time||Date.now()
   const cutoff=Math.max(Date.now()-candidate.duration*1000,anchor-32000)
-  const timeline=exchange(this.words,anchor,cutoff,Date.now(),candidate.reason==='Manual')
-  const speech=[timeline.earlier,timeline.later].filter(Boolean).join(' ')
-  const visual=this.images.filter(x=>x.time>=cutoff).map(x=>x.label).filter(x=>x!=='none')
-  const recent=s.recent.filter(t=>t!==fallbackTitle).slice(0,8)
   const end=Date.now()
-  const frames=selectFrames(this.frames,anchor,end-candidate.duration*1000,end)
+  const focusEnd=candidate.delay===30?Math.min(end,anchor+10000):end
+  const timeline=exchange(this.words,anchor,cutoff,focusEnd,candidate.reason==='Manual')
+  const speech=[timeline.earlier,timeline.later].filter(Boolean).join(' ')
+  const visual=this.images.filter(x=>x.time>=cutoff&&x.time<=focusEnd).map(x=>x.label).filter(x=>x!=='none')
+  const recent=s.recent.filter(t=>t!==fallbackTitle).slice(0,8)
+  const frames=selectFrames(this.frames,anchor,end-candidate.duration*1000,focusEnd)
   const manual=candidate.reason==='Manual'
   const explicit=candidate.explicit
   const epoch=this.generation
   s.state.note='Listening back to the conversation…'
-  const recentSpeech=await this.dialogue(candidate.duration,cleanSpeech(speech))
+  const recentSpeech=await this.dialogue(candidate.duration,cleanSpeech(speech),end-focusEnd)
   if(this.generation!==epoch)return {keep:false,reason:'stream changed'}
   // A missed frame or an unavailable vision server must not disable the separate writer.
   const call=(task,data)=>{
@@ -167,7 +173,7 @@ export class Editor{
    if(!this.ready&&!this.writerReady&&task==='review')return null
    return this.call(task,data)
   }
-  const reactions=[...new Set(s.events.flatMap(e=>Object.keys(e).filter(k=>e[k]&&k!=='peak'&&k!=='request')))]
+  const reactions=[...new Set((candidate.events||s.events).flatMap(e=>Object.keys(e).filter(k=>e[k]&&k!=='peak'&&k!=='request')))]
   // Compare to prior titles, without prompting the reviewer with canned titles or telemetry.
   const original=!manual?await call('review',JSON.stringify({...timeline,replay:recentSpeech,visual,reactions,kind:candidate.kind,recent})):null
   if(this.generation!==epoch)return {keep:false,reason:'stream changed'}

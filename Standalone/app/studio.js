@@ -22,6 +22,10 @@ function fail(s,error){
  if(current!==s)return
  stop();worker({cmd:'ended',error})
 }
+function longBuffer(s){
+ const policy=s.queue||s.state.pending?s.candidate:s
+ return policy.adaptive||policy.delay===30
+}
 function roll(s){
  const rec=new MediaRecorder(s.output,{mimeType:'video/webm;codecs=vp8,opus',videoBitsPerSecond:3200000})
  const r={rec,time:Date.now(),chunks:[]}
@@ -41,7 +45,7 @@ function roll(s){
  }
  rec.onerror=()=>fail(s,'Video encoder stopped. Restart capture.')
  rec.start(1000);s.buffers.push(r)
- while(s.buffers.length>(s.adaptive?6:3)&&!s.state.pending)s.buffers.shift().rec.stop()
+ while(s.buffers.length>(longBuffer(s)?6:3)&&!s.state.pending)s.buffers.shift().rec.stop()
 }
 async function remember(s,item){
  s.recent.unshift(item.title);s.recent.splice(12)
@@ -68,7 +72,7 @@ async function post(s,reason){
   c.duration=targetSeconds(c)
   const item={channel:s.state.channel,score:c.score,kind:c.kind,features:c.features,duration:c.duration,title:decision.title}
   if(!s.state.native){
-   const first=c.adaptive?chooseBuffer(s.buffers,c):s.buffers[0]
+   const first=c.adaptive||c.delay===30?chooseBuffer(s.buffers,c):s.buffers[0]
    if(!first)return
    item.duration=Math.round((Date.now()-first.time)/1000)
    first.item=item
@@ -91,7 +95,10 @@ async function post(s,reason){
 function save(s,reason){
  if(!s?.rect||s.state.pending||s.queue&&reason!=='Manual'||Date.now()-s.lastPost<40000)return
  const {score,features,kind,explicit,duration}=s.state
- s.candidate={time:Date.now(),adaptive:s.adaptive,preRoll:s.adaptive&&reason!=='Manual'?s.state.preRoll:0,reason,score:score||0,features:features||{},kind:kind||'reaction',explicit,duration:s.adaptive&&reason!=='Manual'?duration||30:30}
+ const delay=s.adaptive?0:s.delay
+ const preRoll=reason==='Manual'?0:s.adaptive?s.state.preRoll:delay===30?20:0
+ s.candidate={time:Date.now(),adaptive:s.adaptive,delay,preRoll,reason,score:score||0,features:features||{},kind:kind||'reaction',explicit,duration:s.adaptive&&reason!=='Manual'?duration||30:30}
+ if(delay===30)s.candidate.events=s.events.slice()
  if(reason!=='Manual')s.state.note='Trigger · '+reason+' · '+s.candidate.kind+' · '+(s.candidate.preRoll||20)+'s of setup'
  schedule(s,reason,post)
 }
@@ -120,8 +127,7 @@ function tick(s){
  const now=Date.now()
  if(now-s.pulse>8000)return fail(s,'Lost contact with the Twitch player.')
  if(!s.rect)return
- const adaptive=s.queue||s.state.pending?s.candidate.adaptive:s.adaptive
- if(!s.state.native&&(!s.buffers.length||now-s.buffers.at(-1).time>=(adaptive?9000:12000)))roll(s)
+ if(!s.state.native&&(!s.buffers.length||now-s.buffers.at(-1).time>=(longBuffer(s)?9000:12000)))roll(s)
  const pcm=s.pcm
  const db=Math.round(10*Math.log10(1e-10+pcm.reduce((p,v)=>p+v*v,0)/pcm.length))
  const {ai,label}=model(pcm)
@@ -132,7 +138,7 @@ function tick(s){
  if(s.steps%20===0)worker({cmd:'profile',key:s.key,profile:s.detector.profile}).catch(()=>{})
  if(s.queue||s.state.pending){
   const c=s.candidate
-  if(s.queue){
+  if(s.queue&&(c.delay!==30||now-c.time<=10000)){
    if(result.explicit)c.explicit=true
    if(result.score>c.score){c.score=result.score;c.features=result.features}
   }
@@ -153,6 +159,8 @@ function tick(s){
 async function start(m){
  stop()
  const s=current={started:Date.now(),steps:0,game:m.game,startedAt:m.startedAt,recent:m.recent||[],adaptive:m.adaptive,votes:{},key:m.key,events:[],lastPost:0,buffers:[],rect:m.rect,n:0,unique:0,detector:new Detector(m.mode,m.profile),state:{active:true,adaptive:m.adaptive,native:!!m.native,login:m.login,channel:m.channel,count:0,mode:m.mode,warm:15}}
+ s.delay=s.state.delay=m.delay===30?30:10
+ s.state.threshold=s.detector.target
  const media=m.stream
  if(s!==current){media.getTracks().forEach(t=>t.stop());throw Error('Cancelled')}
  s.media=media
@@ -215,6 +223,8 @@ export async function handle(m){
   }
   s.detector.setMode(m.mode)
   s.state.mode=m.mode
+  s.state.threshold=s.detector.target
+  s.delay=s.state.delay=m.delay===30?30:10
   s.adaptive=s.state.adaptive=m.adaptive
   return true
  }

@@ -14,9 +14,9 @@ using Microsoft.Web.WebView2.WinForms;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 [assembly:System.Reflection.AssemblyTitle("EHKOAI Clip Sense")]
 [assembly:System.Reflection.AssemblyProduct("EHKOAI Clip Sense")]
-[assembly:System.Reflection.AssemblyVersion("0.5.6.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.5.6.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("0.5.6")]
+[assembly:System.Reflection.AssemblyVersion("0.5.7.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.5.7.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("0.5.7")]
 class Host:Form {
  const string AppName="EHKOAI Clip Sense";
  const string RestoreSignal=@"Local\EHKOAIClipSense.Show";
@@ -217,9 +217,12 @@ class Host:Form {
     case "signal":if(tw!=null&&tw.CoreWebView2!=null&&session==(string)m["key"])tw.CoreWebView2.PostWebMessageAsJson(d);break;
     case "model":Model((string)m["task"],d,id);return;
     case "save":var bytes=ProtectedData.Protect(Encoding.UTF8.GetBytes(d),null,DataProtectionScope.CurrentUser);
-     File.WriteAllBytes(vault+".new",bytes);if(File.Exists(vault))File.Replace(vault+".new",vault,null);else File.Move(vault+".new",vault);break;
-    case "read":value=File.Exists(vault)?Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(vault),null,DataProtectionScope.CurrentUser)):"null";break;
-    case "forget":File.Delete(vault);break;
+     using(var output=new FileStream(vault+".new",FileMode.Create,FileAccess.Write,FileShare.None)){
+      output.Write(bytes,0,bytes.Length);output.Flush(true);
+     }
+     CommitVault(vault);break;
+    case "read":value=ReadVault(vault);break;
+    case "forget":File.Delete(vault+".new");File.Delete(vault);break;
     case "file":
      if(!Regex.IsMatch(d,@"^[a-zA-Z0-9_-]{1,175}\.webm$"))throw new Exception();
      AbortFile();Directory.CreateDirectory(folder);target=Path.Combine(folder,d);
@@ -232,6 +235,22 @@ class Host:Form {
    }
    Send(new{id,value});
   }catch{Send(new{id,error="Desktop operation failed. Check the player and local files."});}
+ }
+ static void CommitVault(string vault){
+  if(File.Exists(vault))File.Replace(vault+".new",vault,null);
+  else File.Move(vault+".new",vault);
+ }
+ static string DecryptVault(string path){
+  return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser));
+ }
+ static string ReadVault(string vault){
+  // A crash after the encrypted write may leave the newest renewal waiting for replacement.
+  if(File.Exists(vault+".new")){
+   string next=null;
+   try{next=DecryptVault(vault+".new");}catch(CryptographicException){if(!File.Exists(vault))throw;}
+   if(next!=null){CommitVault(vault);return next;}
+  }
+  return File.Exists(vault)?DecryptVault(vault):"null";
  }
  FileStream file;
  string target;

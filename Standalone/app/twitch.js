@@ -11,13 +11,16 @@ const expired=message=>Object.assign(Error(message||'Twitch access expired. Reco
 export async function validate(auth){
  if(!auth)throw Error('Connect Twitch in settings first.')
  const data=await json(oauth+'validate',{headers:{Authorization:'OAuth '+auth.token}})
- if(data.client_id!==auth.client||!data.scopes?.includes('clips:edit')||!data.login)throw expired('Reconnect Twitch with clip permission.')
+ if(!data.client_id||!Array.isArray(data.scopes)||!data.login)throw Error('Incomplete Twitch validation response.')
+ if(data.client_id!==auth.client||!data.scopes.includes('clips:edit'))throw expired('Reconnect Twitch with clip permission.')
  if(auth.login&&data.login!==auth.login)throw expired('Twitch account changed. Reconnect and restart watching.')
+ auth.expiresAt=Number.isFinite(data.expires_in)&&data.expires_in>0?Date.now()+data.expires_in*1000:0
  return data.login
 }
 
 // Public Twitch clients rotate single-use refresh tokens. Serialize all writes in the worker.
-let serial=Promise.resolve(),onLost=async()=>{}
+let serial=Promise.resolve(),onLost=async()=>{},pendingSave=null,retryMessage=''
+function notify(){window.dispatchEvent?.(new Event('twitch-status'))}
 function enqueue(fn){
  const task=serial.then(fn)
  serial=task.catch(()=>{})
@@ -25,19 +28,32 @@ function enqueue(fn){
 }
 async function clearAccount(message){
  await forget()
+ pendingSave=null;retryMessage=message
  await session().remove(['auth','authAt'])
  await platform.alarms.clear('validate')
  await platform.alarms.clear('authRetry')
+ await platform.alarms.clear('authExpiry')
  await onLost(message)
+ notify()
 }
 async function scheduleValidation(){
  if(!await platform.alarms.get('validate'))await platform.alarms.create('validate',{periodInMinutes:55})
 }
 async function cache(account){
- const auth={client:account.client,login:account.login,token:account.token}
+ const auth={client:account.client,login:account.login,token:account.token,expiresAt:account.expiresAt}
  await session().set({auth,authAt:Date.now()})
+ retryMessage=''
+ await platform.alarms.clear('authRetry')
+ await platform.alarms.clear('authExpiry')
+ if(auth.expiresAt)await platform.alarms.create('authExpiry',{delayInMinutes:Math.max(1,(auth.expiresAt-Date.now()+1000)/60000)})
  await scheduleValidation()
+ notify()
  return auth
+}
+async function saveRenewal(account){
+ pendingSave=account
+ await remember(account)
+ pendingSave=null
 }
 async function rotate(account){
  if(!account.refresh)throw expired('Reconnect using a Public Twitch app to stay signed in.')
@@ -46,37 +62,42 @@ async function rotate(account){
   pair=await json(oauth+'token',{method:'POST',body:new URLSearchParams({grant_type:'refresh_token',client_id:account.client,refresh_token:account.refresh})})
  }catch(e){
   if(/client[_ ]secret/i.test(e.message))throw expired('Use a Public Twitch app for automatic renewal. Never enter a client secret.')
-  if(e.status===400||e.status===401||e.status===403)throw expired()
+  if([400,401,403].includes(e.status)&&/invalid[_ ]grant|(?:invalid|expired|revoked) refresh token|refresh token (?:is |has )?(?:invalid|expired|revoked)/i.test(e.message))throw expired()
   throw e
  }
  if(!pair.access_token)throw Error('Twitch did not return a renewed token. Try again.')
- const next={...account,token:pair.access_token,refresh:pair.refresh_token||account.refresh}
+ const next={...account,token:pair.access_token,refresh:pair.refresh_token||account.refresh,renewedAt:Date.now()}
  // Save the rotation before validation so a network outage does not lose the new pair.
- await remember(next)
+ await saveRenewal(next)
  return next
 }
 async function restore(force,failed){
  const {auth,authAt}=await session().get(['auth','authAt'])
- if(auth&&!force&&Date.now()-authAt<55*60000&&failed?.token!==auth.token)return auth
- let account=await readAccount()
- if(!account&&auth)account=auth
- if(!account)return null
- if(failed&&(failed.client!==account.client||failed.login!==account.login))throw Error('Twitch account changed. Restart watching.')
+ if(auth&&!force&&!pendingSave&&Date.now()-authAt<55*60000&&(!auth.expiresAt||Date.now()<auth.expiresAt)&&failed?.token!==auth.token)return auth
  try{
+  if(pendingSave)await saveRenewal(pendingSave)
+  let account=await readAccount()
+  if(!account)return null
+  if(failed&&(failed.client!==account.client||failed.login!==account.login))throw Error('Twitch account changed. Restart watching.')
   try{
    if(failed?.token===account.token)throw Object.assign(Error(),{status:401})
    await validate(account)
   }catch(e){
    if(e.status!==401)throw e
    await session().remove('authAt')
+   // Let a just-issued token propagate before consuming the next single-use refresh.
+   if(auth?.token!==account.token&&Date.now()-account.renewedAt<60000)throw e
    account=await rotate(account)
-   try{await validate(account)}catch(error){if(error.status===401)throw expired();throw error}
+   await validate(account)
   }
   return await cache(account)
  }catch(e){
   if(e.expired){await clearAccount(e.message);throw e}
+  await session().remove('authAt')
+  retryMessage=pendingSave?'Waiting to save the renewed Twitch sign-in. Keep the app open.':'Twitch sign-in will retry automatically.'
   await platform.alarms.create('authRetry',{delayInMinutes:2})
-  throw Error('Twitch is temporarily unavailable. Your saved sign-in will be checked again.')
+  notify()
+  throw Error('Twitch is temporarily unavailable. '+retryMessage)
  }
 }
 export const getAuth=(force=false)=>enqueue(()=>restore(force))
@@ -101,15 +122,17 @@ async function disconnect(){
 async function accountStatus(){
  const account=await readAccount().catch(()=>({unreadable:true}))
  if(account?.unreadable)return {saved:true,error:'Sign-in storage could not be read. Disconnect and reconnect.'}
- const {auth}=await session().get('auth')
- return {saved:!!(auth||account),login:auth?.login||account?.login,renewable:!!account?.refresh,verified:!!auth}
+ const {auth,authAt}=await session().get(['auth','authAt'])
+ return {saved:!!(auth||account),login:auth?.login||account?.login,renewable:!!account?.refresh,verified:!!authAt,error:retryMessage}
 }
 export function initAuth(lost){
  onLost=lost
  const check=(force=false)=>getAuth(force).catch(()=>{})
  platform.runtime.onStartup.addListener(()=>check(true))
  platform.runtime.onInstalled.addListener(()=>check(true))
- platform.alarms.onAlarm.addListener(({name})=>{if(name==='validate'||name==='authRetry')check(true)})
+ platform.alarms.onAlarm.addListener(({name})=>{if(['validate','authRetry','authExpiry'].includes(name))check()})
+ window.addEventListener?.('online',()=>check())
+ window.addEventListener?.('focus',()=>check())
  platform.runtime.onMessage.addListener((m,s,reply)=>{
   if(m.to!=='clipAuth'||s.url!==platform.runtime.getURL('settings.html'))return
   enqueue(async()=>{
