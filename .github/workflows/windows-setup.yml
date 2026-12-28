@@ -1,0 +1,37 @@
+name: Windows setup check
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build Windows app and installer
+        shell: pwsh
+        run: |
+          ./Installer/release.ps1 -Unsigned -Fixture
+      - name: Fresh install and repair without GPU enforcement on hosted machine
+        shell: pwsh
+        run: |
+          if(Test-Path TestInstall){throw 'Expected an empty machine'}
+          ./TestSetup.exe --fresh --hosted
+          if($LASTEXITCODE){throw 'Clean installation failed'}
+          foreach($file in 'Standalone/EHKOAI Clip Sense.exe','Standalone/app/registration.js','ClipSenseAI/ClipSenseAI-055.exe','Desktop/EHKOAI Clip Sense.lnk','Menu/EHKOAI Clip Sense.lnk','Uninstall.exe'){
+            if(!(Test-Path "TestInstall/$file")){throw "Missing $file"}
+          }
+          if(!(Test-Path HKCU:/Software/EHKOAIClipSenseFixture/Removal)){throw 'Registration missing'}
+          Set-Content TestInstall/Standalone/preserve.txt 'keep'
+          Remove-Item -LiteralPath TestInstall/ClipSenseAI/speech/whisper-cli.exe
+          ./TestSetup.exe --fresh --hosted
+          if($LASTEXITCODE -or !(Test-Path TestInstall/ClipSenseAI/speech/whisper-cli.exe)){throw 'Repair failed'}
+      - name: Check uninstall preserves unrelated files
+        shell: pwsh
+        run: |
+          ./TestInstall/Uninstall.exe --uninstall
+          if($LASTEXITCODE -or (Test-Path HKCU:/Software/EHKOAIClipSenseFixture/Removal)){throw 'Failed to unregister'}
+          $files=@(Get-ChildItem TestInstall -Recurse -File)
+          if($files.Count -ne 1 -or $files[0].Name -ne 'preserve.txt'){throw 'Incorrect removal inventory'}

@@ -12,14 +12,14 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
-[assembly:AssemblyVersion("0.5.9.0")]
+[assembly:AssemblyVersion("0.6.0.0")]
 [assembly:AssemblyProduct("EHKOAI Clip Sense")]
 [assembly:AssemblyTitle("EHKOAI Clip Sense Setup")]
 
 class Member { public string path {get;set;} public string sha {get;set;} public long size {get;set;} }
 class Part { public string name {get;set;} public long size {get;set;} public Member[] files {get;set;} }
 
-class Setup : Form {
+partial class Setup : Form {
  const string Title="EHKOAI Clip Sense";
  static string Folder(Environment.SpecialFolder f){return Environment.GetFolderPath(f);}
  string root=Path.Combine(Folder(Environment.SpecialFolder.LocalApplicationData),"Programs",Title);
@@ -33,6 +33,11 @@ class Setup : Form {
  bool finished;
  long total,done;
  int previous;
+#if FIXTURE
+ bool HostedTest;
+#else
+ bool HostedTest {get{return false;}}
+#endif
  [STAThread] static int Main(string[] args){
   Application.EnableVisualStyles();
   bool first;
@@ -42,13 +47,17 @@ class Setup : Form {
     int pid;
     if(args.Length==2&&args[0]=="--update"&&int.TryParse(args[1],out pid))setup.previous=pid;
 #if FIXTURE
-    setup.root=Path.Combine(Application.StartupPath,"TestInstall");
+    setup.root=Path.GetFileName(Application.ExecutablePath)=="Uninstall.exe"?Application.StartupPath:Path.Combine(Application.StartupPath,"TestInstall");
     setup.desktop=Path.Combine(setup.root,"Desktop");
     setup.menu=Path.Combine(setup.root,"Menu");
-    setup.sources.Add(Path.GetFullPath(@"..\..\outputs\ClipSenseAI"));
+    if(args.Contains("--uninstall"))return setup.RemoveApp();
+    setup.HostedTest=args.Contains("--hosted")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
+    if(!args.Contains("--fresh"))setup.sources.Add(Path.GetFullPath(@"..\..\outputs\ClipSenseAI"));
     setup.Install();
     setup.Shortcuts();
+    setup.Register();
 #else
+    if(args.Contains("--uninstall"))return setup.RemoveApp();
     Application.Run(setup);
 #endif
     return Environment.ExitCode;
@@ -77,6 +86,7 @@ class Setup : Form {
     }
     await Task.Run((Action)Install);
     Shortcuts();
+    Register();
     Process.Start(new ProcessStartInfo(AppFile){WorkingDirectory=Path.GetDirectoryName(AppFile)});
    }catch(OperationCanceledException){Environment.ExitCode=2;}
    catch(Exception ex){
@@ -98,7 +108,7 @@ class Setup : Form {
   if(cancel)throw new OperationCanceledException();
   int value=(int)Math.Min(1000,1000*(done+extra)/Math.Max(total,1));
 #if FIXTURE
-  Console.WriteLine(message);
+  if(!message.StartsWith("Downloading "))Console.WriteLine(message);
 #else
   BeginInvoke((Action)(()=>{if(!cancel){bar.Value=value;status.Text=message+"   "+value/10+"%";}}));
 #endif
@@ -127,9 +137,6 @@ class Setup : Form {
  bool Local(Member m){
   var path=Path.Combine(AI,m.path);
   if(Valid(path,m.size,m.sha))return true;
-#if FIXTURE
-  if(m.path=="speech/whisper-cli.exe")return false;
-#endif
   foreach(var dir in sources){
    var source=Path.Combine(dir,m.path);
    if(!Valid(source,m.size,m.sha))continue;
@@ -155,7 +162,7 @@ class Setup : Form {
     }
     if((proc.ExitCode==33||proc.ExitCode==36)&&File.Exists(partial)&&new FileInfo(partial).Length<p.size)File.Delete(partial);
    }
-   Report("Verifying "+p.name);
+   Report("Verifying "+p.name,File.Exists(partial)?new FileInfo(partial).Length:0);
    if(Valid(partial,p.size,sha))return partial;
    Thread.Sleep(1000*(attempt+1));
   }
@@ -178,12 +185,29 @@ class Setup : Form {
   var urls=Json<Dictionary<string,string>>("urls");
   var hashes=Json<Dictionary<string,string>>("hashes");
   total=parts.Sum(p=>p.size)+20000000;
-  Report("Checking Windows components");
+  Report("Checking graphics, Windows and storage");
+  EnsureClosed();
+  CheckSystem(parts);
   Directory.CreateDirectory(AI);
+  if(new[]{"vcruntime140.dll","vcruntime140_1.dll","msvcp140.dll"}.Any(n=>!File.Exists(Path.Combine(Environment.SystemDirectory,n)))){
+#if FIXTURE
+   if(!HostedTest)throw new IOException("Missing VC++ runtime");
+#endif
+   Report("Installing Microsoft Visual C++");
+   string vc=Path.Combine(root,Guid.NewGuid().ToString("N")+".exe");
+   Write(Resource("vc"),vc);
+   try{
+    using(var proc=Process.Start(new ProcessStartInfo(vc,"/install /quiet /norestart"){UseShellExecute=true})){
+     proc.WaitForExit();
+     if(proc.ExitCode==3010)throw new IOException("Restart Windows to complete the Microsoft runtime installation.");
+     if(proc.ExitCode!=0&&proc.ExitCode!=1638)throw new IOException("Microsoft Visual C++ installation failed.");
+    }
+   }finally{File.Delete(vc);}
+  }
   if(!WebReady()){
 #if FIXTURE
-   throw new Exception("WebView2 missing");
-#else
+   if(!HostedTest)throw new Exception("WebView2 missing");
+#endif
    Report("Installing Microsoft Edge WebView2");
    string bootstrap=Path.Combine(root,Guid.NewGuid().ToString("N")+".exe");
    Write(Resource("webview"),bootstrap);
@@ -191,7 +215,6 @@ class Setup : Form {
     using(var proc=Process.Start(new ProcessStartInfo(bootstrap,"/silent /install"){UseShellExecute=false,CreateNoWindow=true}))proc.WaitForExit();
    }finally{File.Delete(bootstrap);}
    if(!WebReady())throw new IOException("Microsoft Edge WebView2 could not be installed.");
-#endif
   }
   foreach(var p in parts){
    Report("Checking "+p.name);
@@ -214,12 +237,11 @@ class Setup : Form {
    }
    done+=p.size;
   }
+  Report("Testing speech and graphics");
+  CheckEngine(@"speech\whisper-cli.exe","--help",false);
+  CheckEngine(@"vision\llama-server.exe","--list-devices",!HostedTest);
+  EnsureClosed();
   Report("Installing application files");
-  using(var probe=new Mutex(false,@"Local\ClipSenseStandalone"+FixtureSuffix)){
-   try{if(!probe.WaitOne(0))throw new IOException("Clip Sense is still running.");}
-   catch(AbandonedMutexException){}
-   probe.ReleaseMutex();
-  }
   using(var zip=new ZipArchive(Resource("package"))){
    foreach(var entry in zip.Entries.OrderBy(e=>e.Name==Title+".exe")){
     var dest=Path.GetFullPath(Path.Combine(root,entry.FullName));

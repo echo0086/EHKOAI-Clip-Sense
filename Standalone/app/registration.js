@@ -1,0 +1,1 @@
+export const twitchClientId='u0guk33g077ibj7jnnfxdpzcx21l10'

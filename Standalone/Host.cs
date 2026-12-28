@@ -14,9 +14,9 @@ using Microsoft.Web.WebView2.WinForms;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 [assembly:System.Reflection.AssemblyTitle("EHKOAI Clip Sense")]
 [assembly:System.Reflection.AssemblyProduct("EHKOAI Clip Sense")]
-[assembly:System.Reflection.AssemblyVersion("0.5.9.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.5.9.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("0.5.9")]
+[assembly:System.Reflection.AssemblyVersion("0.6.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.6.0.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("0.6.0")]
 class Host:Form {
  const string AppName="EHKOAI Clip Sense";
  const string RestoreSignal=@"Local\EHKOAIClipSense.Show";
@@ -231,6 +231,9 @@ class Host:Form {
     case "chunk":if(file==null||file.Length>100000000)throw new Exception();var chunk=Convert.FromBase64String(d);file.Write(chunk,0,chunk.Length);break;
     case "finish":if(file==null||file.Length<1024)throw new Exception();file.Dispose();File.Move(target+".part",target);file=null;break;
     case "folder":ShowFolder();break;
+    case "activate":
+     if(!test)Process.Start(Regex.IsMatch(d,@"^https://www\.twitch\.tv/activate\?device-code=[a-zA-Z0-9_-]{4,32}\z")?d:"https://www.twitch.tv/activate");
+     break;
     case "link":if(Regex.IsMatch(d,@"^https://clips\.twitch\.tv/[a-zA-Z0-9_-]+$"))Process.Start(d);break;
     default:throw new Exception();
    }

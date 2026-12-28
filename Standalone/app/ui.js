@@ -1,5 +1,6 @@
 import {boot,start,stop,manual,setPreview,history,rate,configure} from './core.js'
 import {connect} from './twitch.js'
+import {twitchClientId} from './registration.js'
 const $=id=>document.getElementById(id),keys=['speech','reaction','voice','visual','chat','volume']
 let running=false,account={},muted=true,controller,prev='',points=[]
 let watching=null,changing=false
@@ -206,13 +207,13 @@ const auth=cmd=>platform.runtime.sendMessage({to:'clipAuth',cmd})
 async function check(){
  account=await auth('status')
  $('account').textContent=account.login?'Twitch · '+account.login:'Connect Twitch'
- $('signin').textContent=account.saved?'Disconnect':'Get activation code'
- $('help').hidden=$('client').hidden=!!account.saved
- $('result').textContent=account.error||(account.saved?'Connected as '+account.login+(account.renewable?' · Automatic renewal on':' · Reconnect with a public Twitch client to enable renewal.'):'')
+ $('signin').textContent=account.saved?'Disconnect':'Sign in with Twitch'
+ $('help').hidden=!!account.saved
+ $('result').textContent=account.error||(account.saved?'Connected as '+account.login+(account.renewable?' · Automatic renewal on':' · Reconnect to enable renewal.'):'')
  $('result').style.color=account.renewable&&!account.error?'var(--mint)':'var(--coral)'
 }
 window.addEventListener('twitch-status',()=>{if(!controller)check().catch(()=>{})})
-$('account').onclick=async()=>{await check();$('setup').showModal()}
+$('account').onclick=async()=>{await check();$('setup').showModal();if(!account.saved&&!controller)$('signin').click()}
 $('close').onclick=()=>$('setup').close()
 $('setup').onclose=()=>{controller?.abort();$('code').textContent=''}
 $('signin').onclick=async()=>{
@@ -220,12 +221,18 @@ $('signin').onclick=async()=>{
  try{
   if(account.saved){await auth('disconnect');await check();return}
   controller=new AbortController()
-  const id=$('client').value.trim()
   $('result').textContent='Requesting a code…'
-  await connect(id,(_,code)=>{$('code').textContent=code;$('result').textContent='Approve at twitch.tv/activate. Keep this panel open.'},controller.signal,true)
-  localStorage.client=id;$('code').textContent='';await check()
- }catch(e){$('result').textContent=e.message}
- finally{$('signin').disabled=false}
+  await connect(twitchClientId,(link,code)=>{
+   $('code').textContent=code
+   $('result').textContent='Approve on Twitch. If asked, enter the code above at twitch.tv/activate.'
+   $('result').style.color='var(--mint)'
+   host('activate',link).catch(()=>{})
+  },controller.signal,true)
+  $('code').textContent='';await check()
+ }catch(e){
+  $('code').textContent=''
+  if(e.name!=='AbortError'){$('result').style.color='var(--coral)';$('result').textContent=e.message}
+ }finally{controller=null;$('signin').disabled=false}
 }
 async function confirmPublic(channel){
  await check()
@@ -266,7 +273,6 @@ $('start').onclick=async()=>{
  }catch(e){$('status').textContent=e.message;note(e.message)}
  finally{$('start').disabled=false}
 }
-$('client').value=localStorage.client||''
 $('channel').value=localStorage.last||'theburntpeanut'
 $('mode').value=localStorage.mode||'Sensitive'
 $('timing').selectedIndex=Number(localStorage.timing||0)

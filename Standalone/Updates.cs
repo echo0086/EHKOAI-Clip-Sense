@@ -9,7 +9,7 @@ using System.Windows.Forms;
 using JsonMap=System.Collections.Generic.Dictionary<string,object>;
 
 sealed class Updates : IDisposable {
- public const string Current="0.5.9";
+ public const string Current="0.6.0";
  const string Repo="echo0086/EHKOAI-Clip-Sense", Asset="EHKOAI-Clip-Sense-Setup.exe";
 
  static async Task<string> Api(string path,string output=null){
