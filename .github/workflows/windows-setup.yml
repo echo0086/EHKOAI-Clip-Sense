@@ -7,7 +7,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Build Windows app and installer
@@ -34,4 +34,5 @@ jobs:
           ./TestInstall/Uninstall.exe --uninstall
           if($LASTEXITCODE -or (Test-Path HKCU:/Software/EHKOAIClipSenseFixture/Removal)){throw 'Failed to unregister'}
           $files=@(Get-ChildItem TestInstall -Recurse -File)
+          $files | Select-Object FullName,Length | Format-Table
           if($files.Count -ne 1 -or $files[0].Name -ne 'preserve.txt'){throw 'Incorrect removal inventory'}
