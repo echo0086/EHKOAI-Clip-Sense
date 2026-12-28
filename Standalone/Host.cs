@@ -14,9 +14,9 @@ using Microsoft.Web.WebView2.WinForms;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 [assembly:System.Reflection.AssemblyTitle("EHKOAI Clip Sense")]
 [assembly:System.Reflection.AssemblyProduct("EHKOAI Clip Sense")]
-[assembly:System.Reflection.AssemblyVersion("0.5.7.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.5.7.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("0.5.7")]
+[assembly:System.Reflection.AssemblyVersion("0.5.8.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.5.8.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("0.5.8")]
 class Host:Form {
  const string AppName="EHKOAI Clip Sense";
  const string RestoreSignal=@"Local\EHKOAIClipSense.Show";

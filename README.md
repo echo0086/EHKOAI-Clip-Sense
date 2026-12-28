@@ -4,7 +4,15 @@ Windows desktop watcher for live Twitch streams. Pick a channel or use the recen
 
 ## First installation
 
-Use an authenticated copy of this repository on Windows x64. Keep the Standalone and ClipSenseAI folders together. You need the Microsoft Edge WebView2 Runtime, the .NET Framework 4.x compiler, Windows PowerShell, curl.exe and an NVIDIA GPU with a CUDA 12.4 compatible driver for the supplied inference build. Allow about 10 GB of disk space for downloads, unpacking and local models. Recordings require additional space.
+[**Download EHKOAI Clip Sense Setup for Windows x64**](https://github.com/echo0086/EHKOAI-Clip-Sense/releases/latest/download/EHKOAI-Clip-Sense-Setup.exe)
+
+Double-click the installer. It installs the app for your Windows account, sets up WebView2 if needed, verifies the AI files, creates desktop and Start menu shortcuts and opens Clip Sense. No GitHub account is required. The installer is unsigned, so Windows may show a publisher warning.
+
+Use Windows 10 or 11 x64 with an NVIDIA GPU and CUDA 12.4 compatible driver for the bundled inference engine. Allow 10 GB of free space and about 6.5 GB of internet downloads on a fresh PC. Run the installer again to resume interrupted downloads or repair missing files. Exit the app from the tray before reinstalling.
+
+## Building from source
+
+Clone the repository on Windows x64. Keep the Standalone and ClipSenseAI folders together. You need the Microsoft Edge WebView2 Runtime, the .NET Framework 4.x compiler, Windows PowerShell, curl.exe and an NVIDIA GPU with a CUDA 12.4 compatible driver for the supplied inference build. Allow about 10 GB of disk space for downloads, unpacking and local models. Recordings require additional space.
 
 From the repository root in Windows PowerShell, run these commands.
 
@@ -27,18 +35,17 @@ Read the [desktop guide](Standalone/README.txt) for detection, speech and timing
 
 ## Updates
 
-Use **Update** in the dashboard. Private [GitHub releases](https://github.com/echo0086/EHKOAI-Clip-Sense/releases) require an account with repository access. Use the GitHub CLI signed in to that account. The updater looks for gh.exe in Program Files\GitHub CLI. For another location, place the full executable path on one line in Standalone\gh-path.txt. Keep this local file out of Git. You can also open the releases page in a browser.
-
-The updater checks the release, downloads the ZIP and verifies its digest before showing the file in Explorer. Exit the app from the tray. Extract the verified archive into the parent directory containing Standalone and ClipSenseAI, replacing application files and preserving the installed models. Reopen EHKOAI Clip Sense.exe. For a new machine, follow the first installation steps above.
+Use **Update** to check public GitHub releases and download a verified installer. Exit from the tray and run the downloaded EXE. Setup reuses verified models and keeps your settings and recordings.
 
 ## Verification and packaging
 
-Run these commands after setup and compilation. The reviewer test uses Node.js and synthetic examples with the local models. It does not need a Twitch account. Run it while the watcher is idle. The packaging command creates the Windows update archive.
+Run these commands after setup and compilation. The reviewer test uses Node.js and synthetic examples with the local models. It does not need a Twitch account. Run it while the watcher is idle. The packaging command creates the Windows archive used to build the installer.
 
 ~~~powershell
 .\Setup-AI.ps1 -VerifyOnly
 node .\Standalone\tests\reviewer.cjs
 .\Standalone\package.ps1 -OutFile .\EHKOAI-Clip-Sense-win-x64.zip
+.\Installer\build.ps1 -Package .\EHKOAI-Clip-Sense-win-x64.zip
 ~~~
 
 WebView2 and audio classification notices accompany the bundled libraries under Standalone and Standalone/app/vendor. AI model and runtime license files are in ClipSenseAI. Model files, generated executables, user credentials and stream recordings are excluded from source control.
