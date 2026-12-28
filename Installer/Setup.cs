@@ -40,6 +40,8 @@ partial class Setup : Form {
 #endif
  [STAThread] static int Main(string[] args){
   Application.EnableVisualStyles();
+  if(args.Contains("--uninstall")&&String.Equals(Path.GetFileName(Application.ExecutablePath),"Uninstall.exe",StringComparison.OrdinalIgnoreCase))
+   return StartRemoval();
   bool first;
   using(var guard=new Mutex(true,@"Local\EHKOAIClipSenseSetup",out first)){
    if(!first)return 1;
@@ -47,7 +49,7 @@ partial class Setup : Form {
     int pid;
     if(args.Length==2&&args[0]=="--update"&&int.TryParse(args[1],out pid))setup.previous=pid;
 #if FIXTURE
-    setup.root=Path.GetFileName(Application.ExecutablePath)=="Uninstall.exe"?Application.StartupPath:Path.Combine(Application.StartupPath,"TestInstall");
+    setup.root=Path.Combine(args.Contains("--uninstall")?Environment.CurrentDirectory:Application.StartupPath,"TestInstall");
     setup.desktop=Path.Combine(setup.root,"Desktop");
     setup.menu=Path.Combine(setup.root,"Menu");
     if(args.Contains("--uninstall"))return setup.RemoveApp();

@@ -31,8 +31,8 @@ jobs:
       - name: Check uninstall preserves unrelated files
         shell: pwsh
         run: |
-          ./TestInstall/Uninstall.exe --uninstall
-          if($LASTEXITCODE -or (Test-Path HKCU:/Software/EHKOAIClipSenseFixture/Removal)){throw 'Failed to unregister'}
+          $result=Start-Process -FilePath ./TestInstall/Uninstall.exe -ArgumentList '--uninstall' -WindowStyle Hidden -Wait -PassThru
+          if($result.ExitCode -or (Test-Path HKCU:/Software/EHKOAIClipSenseFixture/Removal)){throw 'Failed to unregister'}
           $files=@(Get-ChildItem TestInstall -Recurse -File)
           $files | Select-Object FullName,Length | Format-Table
           if($files.Count -ne 1 -or $files[0].Name -ne 'preserve.txt'){throw 'Incorrect removal inventory'}

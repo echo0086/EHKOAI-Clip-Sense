@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -15,6 +16,30 @@ partial class Setup {
  const string Registration=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\EHKOAIClipSense";
 #endif
  string Uninstaller {get{return Path.Combine(root,"Uninstall.exe");}}
+ // Never try to move a running executable across drives. Run the removal UI
+ // from a private temporary copy so the installed image can be deleted.
+ static int StartRemoval(){
+  try{
+   var helper=Path.Combine(Path.GetTempPath(),"ClipSense-"+Guid.NewGuid().ToString("N")+".exe");
+   File.Copy(Application.ExecutablePath,helper);
+   using(var stream=File.OpenRead(helper)){
+    using(var hash=System.Security.Cryptography.SHA256.Create())
+    using(var original=File.OpenRead(Application.ExecutablePath))
+     if(!hash.ComputeHash(original).SequenceEqual(hash.ComputeHash(stream)))throw new IOException("Uninstaller verification failed.");
+    var start=new ProcessStartInfo(helper,"--uninstall"){UseShellExecute=false,CreateNoWindow=true,
+     WorkingDirectory=Path.GetDirectoryName(Application.StartupPath)};
+    using(var child=Process.Start(start)){if(child==null)throw new IOException("Could not start removal.");}
+   }
+   return 0;
+  }catch(Exception ex){
+#if FIXTURE
+   Console.WriteLine(ex.Message);
+#else
+   MessageBox.Show(ex.Message,Title,MessageBoxButtons.OK,MessageBoxIcon.Error);
+#endif
+   return 1;
+  }
+ }
  void Register(){
   Write(File.OpenRead(Application.ExecutablePath),Uninstaller);
   using(var key=Registry.CurrentUser.CreateSubKey(Registration)){
@@ -70,10 +95,11 @@ partial class Setup {
    }
    foreach(var dir in dirs.OrderByDescending(d=>d.Length))
     if(Directory.Exists(dir)&&!Directory.EnumerateFileSystemEntries(dir).Any())Directory.Delete(dir);
-   if(String.Equals(Application.ExecutablePath,Uninstaller,StringComparison.OrdinalIgnoreCase)){
-    Environment.CurrentDirectory=Path.GetTempPath();
-    File.Move(Uninstaller,Path.Combine(Path.GetTempPath(),"ClipSense-"+Guid.NewGuid().ToString("N")+".tmp"));
-   }else File.Delete(Uninstaller);
+   for(int i=0;;i++){
+    try{File.Delete(Uninstaller);break;}
+    catch(IOException){if(i>=30)throw;Thread.Sleep(100);}
+    catch(UnauthorizedAccessException){if(i>=30)throw;Thread.Sleep(100);}
+   }
    Registry.CurrentUser.DeleteSubKey(Registration,false);
    if(Directory.Exists(root)&&!Directory.EnumerateFileSystemEntries(root).Any())Directory.Delete(root);
    return 0;
