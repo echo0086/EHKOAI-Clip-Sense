@@ -1,0 +1,36 @@
+# Generated executables, local package cache and downloaded models
+*.exe
+*.pdb
+*.zip
+*.part
+*.gguf
+*.bin
+*.tmp
+ClipSenseAI/speech/
+ClipSenseAI/vision/
+.cache/
+# Local desktop state, secrets and operator settings
+.env*
+*.pem
+*.key
+*.pfx
+*.dat
+*.log
+*.local
+gh-path.txt
+host.json
+WebView/
+LocalTest/
+# Capture and test media
+*.webm
+*.wav
+*.mp4
+*.mkv
+*.mov
+*.jpg
+*.png
+# Editor and workspace files
+.vs/
+.vscode/
+node_modules/
+work/

@@ -1,0 +1,44 @@
+# EHKOAI Clip Sense
+
+Windows desktop watcher for live Twitch streams. Pick a channel or use the recent-channel list. The app compares speech, chat activity, vocal excitement and sampled video frames against each channel's baseline. A local reviewer looks for a payoff and checks title drafts against the dialogue.
+
+## First installation
+
+Use an authenticated copy of this repository on Windows x64. Keep the Standalone and ClipSenseAI folders together. You need the Microsoft Edge WebView2 Runtime, the .NET Framework 4.x compiler, Windows PowerShell, curl.exe and an NVIDIA GPU with a CUDA 12.4 compatible driver for the supplied inference build. Allow about 10 GB of disk space for downloads, unpacking and local models. Recordings require additional space.
+
+From the repository root in Windows PowerShell, run these commands.
+
+~~~powershell
+.\Setup-AI.ps1
+.\Standalone\build.ps1
+& '.\Standalone\EHKOAI Clip Sense.exe'
+~~~
+
+The setup script downloads the five models and three runtime archives listed in [sources.json](ClipSenseAI/sources.json). It checks each file against [checksums.json](checksums.json) before use. The archives stay in .cache so an interrupted setup can resume. Exit the app from the tray before rebuilding or repairing dependencies. The setup script checks saved model files on subsequent runs and can refresh the runtime libraries.
+
+## Using the app
+
+- **Local video** saves WebM clips in the Windows user's Downloads\ClipSense folder. Start with this destination to evaluate a channel without publishing. Use only streams you have permission to record.
+- **Public Twitch** requires a Twitch app client ID, Twitch authorization and confirmation. These clips are public. Avoid running another watcher for the same channel.
+- **Detection** offers Sensitive, Balanced and Strict. Adjust detection, timing or destination while watching. When title verification fails, accepted clips use **Untitled**.
+- **Close to tray** keeps the watcher running in the background. Use the tray menu to restore the dashboard or exit. The app preserves the existing ClipSense settings and recordings directories.
+
+Read the [desktop guide](Standalone/README.txt) for detection, speech and timing details. Speech and image analysis run locally. Twitch playback, authorization and public clipping require network access. Keep account files, WebView profiles, private recordings and local configuration out of Git.
+
+## Updates
+
+Use **Update** in the dashboard. Private [GitHub releases](https://github.com/echo0086/EHKOAI-Clip-Sense/releases) require an account with repository access. Use the GitHub CLI signed in to that account. The updater looks for gh.exe in Program Files\GitHub CLI. For another location, place the full executable path on one line in Standalone\gh-path.txt. Keep this local file out of Git. You can also open the releases page in a browser.
+
+The updater checks the release, downloads the ZIP and verifies its digest before showing the file in Explorer. Exit the app from the tray. Extract the verified archive into the parent directory containing Standalone and ClipSenseAI, replacing application files and preserving the installed models. Reopen EHKOAI Clip Sense.exe. For a new machine, follow the first installation steps above.
+
+## Verification and packaging
+
+Run these commands after setup and compilation. The reviewer test uses Node.js and synthetic examples with the local models. It does not need a Twitch account. Run it while the watcher is idle. The packaging command creates the Windows update archive.
+
+~~~powershell
+.\Setup-AI.ps1 -VerifyOnly
+node .\Standalone\tests\reviewer.cjs
+.\Standalone\package.ps1 -OutFile .\EHKOAI-Clip-Sense-win-x64.zip
+~~~
+
+WebView2 and audio classification notices accompany the bundled libraries under Standalone and Standalone/app/vendor. AI model and runtime license files are in ClipSenseAI. Model files, generated executables, user credentials and stream recordings are excluded from source control.
