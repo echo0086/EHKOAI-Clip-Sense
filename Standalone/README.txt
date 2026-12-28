@@ -1,4 +1,4 @@
-EHKOAI Clip Sense • Windows x64 • 0.5.8
+EHKOAI Clip Sense • Windows x64 • 0.5.9
 
 Use the EHKOAI Clip Sense shortcut or run Standalone\EHKOAI Clip Sense.exe. Keep the app directory and its neighboring ClipSenseAI directory together. The app uses the Microsoft Edge WebView2 runtime installed on this PC. Google Chrome, the extension and the old desktop monitor can all be closed.
 
@@ -14,7 +14,7 @@ You can change detection mode, timing or destination during a watch. Timing appl
 Click the tray icon or reopen the shortcut to restore the dashboard. Right-click the tray icon to open the recordings folder or exit. Uncheck Close to tray to make the dashboard close button exit instead.
 
 Updates
-Use Update to check for new versions without a GitHub account. Exit the app from the tray and run the verified installer.
+Clip Sense checks for updates at startup and every hour while running, including in the tray. Click Update in the popup or dashboard to download, verify, install and restart. During a watch, the restart waits until you stop watching. Later dismisses that version for the current session. No GitHub account is needed. Users of 0.5.8 and earlier should exit from the tray and run the setup EXE once to enable one-click updates.
 
 The local AI helper runs only when needed. The optional chat preview is held in memory. The app stores aggregate learning, settings and recent clip entries under the current Windows user's local application data. The embedded Twitch site has its own site storage. Local recordings include the stream's audio and video.
 

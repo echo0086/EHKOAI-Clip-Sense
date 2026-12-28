@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
-[assembly:AssemblyVersion("0.5.8.0")]
+[assembly:AssemblyVersion("0.5.9.0")]
 [assembly:AssemblyProduct("EHKOAI Clip Sense")]
 [assembly:AssemblyTitle("EHKOAI Clip Sense Setup")]
 
@@ -32,12 +32,15 @@ class Setup : Form {
  volatile bool cancel;
  bool finished;
  long total,done;
- [STAThread] static int Main(){
+ int previous;
+ [STAThread] static int Main(string[] args){
   Application.EnableVisualStyles();
   bool first;
   using(var guard=new Mutex(true,@"Local\EHKOAIClipSenseSetup",out first)){
    if(!first)return 1;
    using(var setup=new Setup()){
+    int pid;
+    if(args.Length==2&&args[0]=="--update"&&int.TryParse(args[1],out pid))setup.previous=pid;
 #if FIXTURE
     setup.root=Path.Combine(Application.StartupPath,"TestInstall");
     setup.desktop=Path.Combine(setup.root,"Desktop");
@@ -164,6 +167,13 @@ class Setup : Form {
     .Any(k=>new Version((string)Registry.GetValue(k+key,"pv","0.0")??"0.0")>new Version(0,0,0,0));
  }
  void Install(){
+  if(previous>0){
+   Report("Waiting for Clip Sense to close");
+   try{
+    using(var app=Process.GetProcessById(previous))
+     if(!app.WaitForExit(30000))throw new IOException("Clip Sense is still running.");
+   }catch(ArgumentException){}
+  }
   var parts=Json<Part[]>("parts");
   var urls=Json<Dictionary<string,string>>("urls");
   var hashes=Json<Dictionary<string,string>>("hashes");
@@ -205,6 +215,11 @@ class Setup : Form {
    done+=p.size;
   }
   Report("Installing application files");
+  using(var probe=new Mutex(false,@"Local\ClipSenseStandalone"+FixtureSuffix)){
+   try{if(!probe.WaitOne(0))throw new IOException("Clip Sense is still running.");}
+   catch(AbandonedMutexException){}
+   probe.ReleaseMutex();
+  }
   using(var zip=new ZipArchive(Resource("package"))){
    foreach(var entry in zip.Entries.OrderBy(e=>e.Name==Title+".exe")){
     var dest=Path.GetFullPath(Path.Combine(root,entry.FullName));
@@ -216,4 +231,9 @@ class Setup : Form {
    Write(Resource(license),Path.Combine(AI,license));
   done=total;Report("Creating shortcuts");
  }
+#if FIXTURE
+ const string FixtureSuffix=".fixture";
+#else
+ const string FixtureSuffix="";
+#endif
 }

@@ -35,7 +35,7 @@ Read the [desktop guide](Standalone/README.txt) for detection, speech and timing
 
 ## Updates
 
-Use **Update** to check public GitHub releases and download a verified installer. Exit from the tray and run the downloaded EXE. Setup reuses verified models and keeps your settings and recordings.
+Clip Sense checks for updates at startup and every hour while running, including in the tray. Click Update in the popup or dashboard to download, verify, install and restart. During a watch, the restart waits until you stop watching. Later dismisses that version for the current session. No GitHub account is needed. Users of 0.5.8 and earlier should exit from the tray and run the setup EXE once to enable one-click updates.
 
 ## Verification and packaging
 

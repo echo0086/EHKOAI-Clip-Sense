@@ -14,13 +14,14 @@ using Microsoft.Web.WebView2.WinForms;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 [assembly:System.Reflection.AssemblyTitle("EHKOAI Clip Sense")]
 [assembly:System.Reflection.AssemblyProduct("EHKOAI Clip Sense")]
-[assembly:System.Reflection.AssemblyVersion("0.5.8.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.5.8.0")]
-[assembly:System.Reflection.AssemblyInformationalVersion("0.5.8")]
+[assembly:System.Reflection.AssemblyVersion("0.5.9.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.5.9.0")]
+[assembly:System.Reflection.AssemblyInformationalVersion("0.5.9")]
 class Host:Form {
  const string AppName="EHKOAI Clip Sense";
  const string RestoreSignal=@"Local\EHKOAIClipSense.Show";
- bool closeToTray=true,exiting,notified,updating;
+ bool closeToTray=true,exiting,notified;
+ Updates updates;
  NotifyIcon tray;
  ContextMenuStrip trayMenu;
  ToolStripItem trayStatus;
@@ -70,6 +71,7 @@ class Host:Form {
     web.NavigationStarting+=(s,e)=>e.Cancel=e.Uri!=origin+"index.html";
     web.WebMessageReceived+=Message;
     web.Navigate(origin+"index.html");
+    if(!test)updates=new Updates(this,()=>session!=null||file!=null,Quit,text=>Send(new{updateStatus=text}));
    }catch(Exception ex){if(!test)MessageBox.Show(ex.Message,AppName);Quit();}
   };
   FormClosing+=(sender,e)=>{
@@ -77,6 +79,7 @@ class Host:Form {
     e.Cancel=true;HideToTray();return;
    }
    exiting=true;
+   if(updates!=null)updates.Dispose();
    if(restoreWait!=null)restoreWait.Unregister(null);
    if(restoreSignal!=null)restoreSignal.Dispose();
    if(tray!=null){tray.Visible=false;tray.Dispose();trayMenu.Dispose();}
@@ -125,13 +128,11 @@ class Host:Form {
   BringToFront();Activate();
  }
  async void CheckUpdates(int id){
-  if(updating||test){Send(new{id,value="Update check unavailable."});return;}
-  updating=true;
+  if(updates==null){Send(new{id,value="Update check unavailable."});return;}
   try{
-   string message=await Updates.CheckAsync(this);
+   string message=await updates.CheckAsync(false);
    if(!exiting)Send(new{id,value=message});
   }catch{if(!exiting)Send(new{id,error="Could not check for updates. Please try again."});}
-  finally{updating=false;}
  }
  const string origin="https://app.clipsense.invalid/";
  void Secure(CoreWebView2 web){

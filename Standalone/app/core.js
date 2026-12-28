@@ -135,6 +135,7 @@ async function receive(s,p){
  if(testing&&state.count){log(s.named?'PASS':'No named samples');setTimeout(()=>host('exit'),500)}
 }
 window.desktopEvent=m=>{
+ if(m.updateStatus){document.getElementById('updateStatus').textContent=m.updateStatus;return}
 
  const s=source
  if(!s)return
